@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>FORENSIC STATION | LIVE TRACE V7.0</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        :root { --neon: #0f0; --bg: #000; --intel: #00bcff; }
+        body { background: var(--bg); color: var(--neon); font-family: 'Courier New', monospace; margin: 0; padding: 10px; }
+        .grid { display: grid; grid-template-columns: 1fr 350px; gap: 10px; height: 95vh; }
+        #map { border: 1px solid #333; background: #050505; }
+        .sidebar { background: #111; border: 1px solid var(--neon); padding: 15px; overflow-y: auto; }
+        input, button { background: #000; color: var(--neon); border: 1px solid var(--neon); padding: 10px; width: 100%; margin: 5px 0; }
+        .log-card { border-left: 3px solid var(--intel); background: #000; padding: 10px; margin-bottom: 10px; font-size: 11px; cursor: pointer; }
+        .section-header { font-size: 12px; font-weight: bold; border-bottom: 1px solid var(--neon); padding-bottom: 5px; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="grid">
+    <div id="map"></div>
+
+    <div class="sidebar">
+        <div class="section-header">CANARY GENERATOR</div>
+        <input type="text" id="target-dest" placeholder="Decoy (e.g. https://facebook.com)">
+        <button onclick="createLink()">GENERATE TRAP</button>
+        <div id="link-box" style="font-size:9px; color:#ff0; margin-bottom:15px; word-break:break-all;"></div>
+
+        <div class="section-header" style="color:var(--intel)">LIVE TRACE INTEL</div>
+        <div id="intel-feed">AWAITING_SIGNAL...</div>
+    </div>
+</div>
+
+<script>
+    // 1. REPLACE WITH YOUR DEPLOYED APPS SCRIPT URL
+    const API_URL = "https://script.google.com/macros/s/AKfycbxJleKvYbQjqKOTMRNQqCVyVIqQa21L2UKKwIwuEVF3M5jssJiwsdHR0_8IrQ9iv6sB9A/exec"; 
+    let map, markers = [];
+
+    // Initialize Map
+    function init() {
+        map = L.map('map').setView([9.0765, 7.3986], 5);
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Esri Satellite'
+        }).addTo(map);
+    }
+
+    function createLink() {
+        const dest = document.getElementById('target-dest').value;
+        if(!dest.startsWith('http')) return alert("Use full URL");
+        const id = "TRCE-" + Math.random().toString(36).substr(2, 4).toUpperCase();
+        const finalLink = `${API_URL}?id=${id}&target=${encodeURIComponent(dest)}`;
+        document.getElementById('link-box').innerText = "SHARE_LINK: " + finalLink;
+    }
+
+    async function pullIntel() {
+        try {
+            const res = await fetch(`${API_URL}?action=getLogs`);
+            const logs = await res.json();
+            const feed = document.getElementById('intel-feed');
+            feed.innerHTML = "";
+            
+            // Wipe old markers
+            markers.forEach(m => map.removeLayer(m));
+            markers = [];
+
+            logs.forEach((log, index) => {
+                // Add to Sidebar
+                const card = document.createElement('div');
+                card.className = 'log-card';
+                card.innerHTML = `<b>STRIKE: ${log.id}</b><br>IP: ${log.ip}<br>LOC: ${log.city}<br>ISP: ${log.isp}`;
+                card.onclick = () => map.setView([log.lat, log.lon], 15);
+                feed.appendChild(card);
+
+                // Add to Map
+                const m = L.marker([log.lat, log.lon]).addTo(map)
+                    .bindPopup(`<b>Target: ${log.id}</b><br>IP: ${log.ip}`);
+                markers.push(m);
+
+                // Auto-focus the latest strike
+                if(index === 0) map.panTo([log.lat, log.lon]);
+            });
+        } catch (e) { console.log("Sync Error"); }
+    }
+
+    window.onload = () => {
+        init();
+        setInterval(pullIntel, 5000); // Check for new victims every 5 seconds
+    };
+</script>
+
+</body>
+</html>
